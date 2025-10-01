@@ -1,0 +1,204 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <title>大廳顯示器</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        :root {
+            color-scheme: light dark;
+        }
+        body {
+            margin: 0;
+            font-family: "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif;
+            background: radial-gradient(circle at top, #0f4c81, #001f3f);
+            color: #f9fbff;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 2rem;
+        }
+        .board {
+            background: rgba(0, 0, 0, 0.35);
+            border-radius: 24px;
+            padding: 2.5rem;
+            width: min(1040px, 95vw);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+            backdrop-filter: blur(12px);
+        }
+        .now-serving {
+            text-align: center;
+            margin-bottom: 2.5rem;
+        }
+        .now-serving h1 {
+            margin: 0 0 1.25rem 0;
+            font-size: clamp(2rem, 3vw, 3.25rem);
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+        .now-serving .ticket {
+            font-size: clamp(5rem, 12vw, 8rem);
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: 0.08em;
+        }
+        .now-serving .counter {
+            margin-top: 1rem;
+            font-size: clamp(1.6rem, 3vw, 2.2rem);
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            opacity: 0.85;
+        }
+        .upcoming {
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 18px;
+            padding: 1.5rem;
+        }
+        .upcoming h2 {
+            margin: 0 0 1rem 0;
+            font-size: clamp(1.5rem, 2vw, 2.25rem);
+        }
+        .ticket-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 1rem;
+        }
+        .ticket-list li {
+            background: rgba(255, 255, 255, 0.26);
+            border-radius: 12px;
+            padding: 1.1rem;
+            text-align: center;
+            font-size: clamp(1.5rem, 3vw, 2rem);
+            font-weight: bold;
+            letter-spacing: 0.05em;
+        }
+        .ticket-list li.empty {
+            opacity: 0.65;
+            font-weight: normal;
+        }
+        .status-bar {
+            margin-top: 2.5rem;
+            text-align: center;
+            opacity: 0.85;
+            font-size: 1.1rem;
+            letter-spacing: 0.06em;
+        }
+        @keyframes flash {
+            0%, 100% { background: rgba(255, 255, 255, 0.26); }
+            50% { background: rgba(255, 215, 0, 0.85); color: #111; }
+        }
+        .flash {
+            animation: flash 1.8s ease-in-out 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="board">
+        <div class="now-serving">
+            <h1>目前叫號</h1>
+            <div id="current-ticket" class="ticket">--</div>
+            <div id="current-counter" class="counter">等待中</div>
+        </div>
+        <div class="upcoming">
+            <h2>即將叫號</h2>
+            <ul id="upcoming-list" class="ticket-list"></ul>
+        </div>
+        <div id="status" class="status-bar">連線中...</div>
+    </div>
+
+    <script>
+        (function () {
+            const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+            const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
+
+            const currentTicketEl = document.getElementById('current-ticket');
+            const currentCounterEl = document.getElementById('current-counter');
+            const upcomingListEl = document.getElementById('upcoming-list');
+            const statusEl = document.getElementById('status');
+            let flashTimer = null;
+
+            function updateUpcoming(tickets) {
+                upcomingListEl.innerHTML = '';
+                if (tickets.length === 0) {
+                    const placeholder = document.createElement('li');
+                    placeholder.textContent = '目前沒有等待號碼';
+                    placeholder.classList.add('empty');
+                    upcomingListEl.appendChild(placeholder);
+                    return;
+                }
+                tickets.slice(0, 6).forEach((ticket) => {
+                    const item = document.createElement('li');
+                    item.textContent = ticket;
+                    upcomingListEl.appendChild(item);
+                });
+            }
+
+            function setCurrent(ticket, counter) {
+                currentTicketEl.textContent = ticket ?? '--';
+                currentCounterEl.textContent = counter ?? '等待中';
+            }
+
+            function flashCurrent(ticket, counter) {
+                if (flashTimer) {
+                    clearTimeout(flashTimer);
+                }
+                currentTicketEl.classList.remove('flash');
+                void currentTicketEl.offsetWidth;
+                currentTicketEl.classList.add('flash');
+                setCurrent(ticket, counter);
+                if (ticket != null) {
+                    statusEl.textContent = counter
+                        ? `櫃台「${counter}」正在服務號碼 ${ticket}`
+                        : `正在服務號碼 ${ticket}`;
+                } else {
+                    statusEl.textContent = '等待下一則叫號訊息...';
+                }
+                flashTimer = setTimeout(() => {
+                    currentTicketEl.classList.remove('flash');
+                    statusEl.textContent = '請留意最新叫號資訊。';
+                }, 2500);
+            }
+
+            socket.addEventListener('open', () => {
+                statusEl.textContent = '連線成功';
+                socket.send(JSON.stringify({ action: 'register', role: 'display' }));
+                socket.send(JSON.stringify({ action: 'sync' }));
+            });
+
+            socket.addEventListener('close', () => {
+                statusEl.textContent = '連線中斷，請稍後重新整理。';
+            });
+
+            socket.addEventListener('message', (event) => {
+                const data = JSON.parse(event.data);
+                switch (data.type) {
+                    case 'state':
+                        setCurrent(data.payload.currentTicket, data.payload.currentCounter);
+                        updateUpcoming(data.payload.waitingTickets);
+                        if (data.payload.currentTicket == null) {
+                            statusEl.textContent = '目前沒有叫號，請耐心等候。';
+                        }
+                        break;
+                    case 'called':
+                        flashCurrent(data.ticket, data.counter);
+                        break;
+                    case 'reset':
+                        setCurrent(null, null);
+                        updateUpcoming([]);
+                        statusEl.textContent = '系統已重置，等待重新叫號。';
+                        break;
+                    case 'error':
+                        statusEl.textContent = data.message;
+                        break;
+                    default:
+                        break;
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

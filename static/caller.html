@@ -1,0 +1,449 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <title>櫃台叫號面板</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        :root {
+            color-scheme: light dark;
+        }
+        body {
+            font-family: "Microsoft JhengHei", "Noto Sans TC", Arial, Helvetica, sans-serif;
+            margin: 0;
+            padding: 2rem;
+            background: #f5f5f5;
+            color: #222;
+        }
+        h1 {
+            margin: 0;
+            font-size: clamp(1.8rem, 3vw, 2.2rem);
+        }
+        .card {
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 2rem;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.08);
+            max-width: 1040px;
+            margin: 0 auto;
+        }
+        .card-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .card-header span {
+            font-weight: bold;
+            color: #0078d4;
+        }
+        .config {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 1.5rem;
+            padding: 1.5rem;
+            border: 1px solid #e5e5e5;
+            border-radius: 12px;
+            background: #fafafa;
+        }
+        .config h2 {
+            margin: 0 0 0.75rem 0;
+            font-size: 1.2rem;
+        }
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        label {
+            font-weight: 600;
+        }
+        input[type="text"],
+        input[type="password"] {
+            padding: 0.65rem 0.8rem;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            font-size: 1rem;
+        }
+        .hint {
+            margin: 0;
+            font-size: 0.9rem;
+            color: #666;
+        }
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+        }
+        .status-box {
+            padding: 1rem;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #fafafa;
+            text-align: center;
+        }
+        .status-box strong {
+            display: block;
+            font-size: 1.05rem;
+            margin-bottom: 0.4rem;
+        }
+        .controls {
+            margin: 1.5rem 0;
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1rem;
+            color: #fff;
+            background: #0078d4;
+            transition: background 0.2s ease, transform 0.2s ease;
+        }
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        button:hover:not(:disabled) {
+            background: #005ea6;
+            transform: translateY(-1px);
+        }
+        button.warning {
+            background: #c23a2b;
+        }
+        button.warning:hover:not(:disabled) {
+            background: #9f2f22;
+        }
+        button.secondary {
+            background: #585858;
+        }
+        .queue-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+        .queue-list li {
+            background: #0078d4;
+            color: #fff;
+            padding: 0.5rem 1rem;
+            border-radius: 999px;
+            min-width: 3rem;
+            text-align: center;
+            font-weight: bold;
+        }
+        .log {
+            margin-top: 1.5rem;
+            max-height: 220px;
+            overflow-y: auto;
+            background: #111;
+            color: #f5f5f5;
+            padding: 1rem;
+            border-radius: 8px;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 0.9rem;
+        }
+        .log p {
+            margin: 0 0 0.5rem 0;
+        }
+        @media (max-width: 640px) {
+            body {
+                padding: 1rem;
+            }
+            .card {
+                padding: 1.25rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="card-header">
+            <h1>櫃台叫號面板</h1>
+            <div>目前櫃台：<span id="counter-name-display">未設定</span></div>
+        </div>
+
+        <div class="config" aria-label="櫃台設定">
+            <div>
+                <h2>櫃台名稱</h2>
+                <div class="field">
+                    <label for="counter-input">顯示在叫號紀錄上的名稱</label>
+                    <input id="counter-input" type="text" placeholder="例如：櫃台 A" maxlength="24" />
+                    <button id="counter-save" class="secondary">儲存名稱</button>
+                </div>
+                <p class="hint">櫃台名稱會同步傳送到大廳顯示器，方便民眾辨識。</p>
+            </div>
+            <div>
+                <h2>通行碼</h2>
+                <div class="field">
+                    <label for="token-input">僅限櫃台人員持有</label>
+                    <input id="token-input" type="password" placeholder="請輸入通行碼" />
+                    <button id="token-apply" class="secondary">送出驗證</button>
+                </div>
+                <p class="hint">若系統尚未設定通行碼，可留空送出。</p>
+                <p class="hint" id="access-status">正在等待通行碼驗證…</p>
+            </div>
+        </div>
+
+        <section class="status-grid">
+            <div class="status-box">
+                <strong>目前叫號櫃台</strong>
+                <span id="current-counter">--</span>
+            </div>
+            <div class="status-box">
+                <strong>目前服務號碼</strong>
+                <span id="current-ticket">--</span>
+            </div>
+            <div class="status-box">
+                <strong>下一張號碼牌</strong>
+                <span id="next-ticket">1</span>
+            </div>
+            <div class="status-box">
+                <strong>等待人數</strong>
+                <span id="waiting-count">0</span>
+            </div>
+        </section>
+
+        <section class="controls" aria-label="叫號控制">
+            <button id="issue-btn">發號</button>
+            <button id="call-btn">叫下一位</button>
+            <button id="reset-btn" class="warning">重置所有號碼</button>
+        </section>
+
+        <section>
+            <h2>等待名單</h2>
+            <ul id="waiting-list" class="queue-list"></ul>
+        </section>
+
+        <section>
+            <h2>系統紀錄</h2>
+            <div id="log" class="log" aria-live="polite"></div>
+        </section>
+    </div>
+
+    <script>
+        (function () {
+            const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+            const socketUrl = `${protocol}://${window.location.host}/ws`;
+            const socket = new WebSocket(socketUrl);
+
+            const currentCounterEl = document.getElementById('current-counter');
+            const currentTicketEl = document.getElementById('current-ticket');
+            const nextTicketEl = document.getElementById('next-ticket');
+            const waitingCountEl = document.getElementById('waiting-count');
+            const waitingListEl = document.getElementById('waiting-list');
+            const logEl = document.getElementById('log');
+            const issueBtn = document.getElementById('issue-btn');
+            const callBtn = document.getElementById('call-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const counterInput = document.getElementById('counter-input');
+            const counterSaveBtn = document.getElementById('counter-save');
+            const counterDisplayEl = document.getElementById('counter-name-display');
+            const tokenInput = document.getElementById('token-input');
+            const tokenApplyBtn = document.getElementById('token-apply');
+            const accessStatusEl = document.getElementById('access-status');
+
+            let counterName = localStorage.getItem('queue.counterName') || '';
+            let accessToken = localStorage.getItem('queue.callerToken') || '';
+            let isAuthorized = false;
+            let waitingTotal = 0;
+
+            if (counterName) {
+                counterInput.value = counterName;
+                counterDisplayEl.textContent = counterName;
+            }
+            if (accessToken) {
+                tokenInput.value = accessToken;
+            }
+
+            function log(message) {
+                const timestamp = new Date().toLocaleTimeString();
+                const entry = document.createElement('p');
+                entry.textContent = `[${timestamp}] ${message}`;
+                logEl.prepend(entry);
+                const limiter = Array.from(logEl.children).slice(30);
+                limiter.forEach((node) => node.remove());
+            }
+
+            function send(action) {
+                if (socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify(action));
+                } else {
+                    log('無法送出指令，連線尚未建立或已中斷。');
+                }
+            }
+
+            function updateAccessStatus() {
+                accessStatusEl.textContent = isAuthorized
+                    ? '通行碼驗證成功，可進行叫號與重置。'
+                    : '尚未通過通行碼驗證，叫號與重置功能保持鎖定。';
+                callBtn.disabled = !isAuthorized || waitingTotal === 0;
+                resetBtn.disabled = !isAuthorized;
+            }
+
+            function updateState(state) {
+                currentTicketEl.textContent = state.currentTicket ?? '--';
+                currentCounterEl.textContent = state.currentCounter ?? '未指定';
+                nextTicketEl.textContent = state.nextTicketNumber;
+                waitingTotal = state.waitingTickets.length;
+                waitingCountEl.textContent = waitingTotal;
+
+                waitingListEl.innerHTML = '';
+                if (waitingTotal === 0) {
+                    const empty = document.createElement('li');
+                    empty.textContent = '目前無等待號碼';
+                    empty.style.background = '#ccc';
+                    empty.style.color = '#222';
+                    waitingListEl.appendChild(empty);
+                } else {
+                    state.waitingTickets.forEach((ticket) => {
+                        const item = document.createElement('li');
+                        item.textContent = ticket;
+                        waitingListEl.appendChild(item);
+                    });
+                }
+
+                updateAccessStatus();
+            }
+
+            function registerCaller() {
+                const payload = { action: 'register', role: 'caller' };
+                if (counterName) {
+                    payload.counter = counterName;
+                }
+                if (accessToken) {
+                    payload.token = accessToken;
+                }
+                send(payload);
+            }
+
+            socket.addEventListener('open', () => {
+                log('已連線到伺服器。');
+                registerCaller();
+                send({ action: 'sync' });
+            });
+
+            socket.addEventListener('close', () => {
+                log('連線中斷，請確認網路狀態後重新整理頁面。');
+                issueBtn.disabled = true;
+                callBtn.disabled = true;
+                resetBtn.disabled = true;
+            });
+
+            socket.addEventListener('message', (event) => {
+                const data = JSON.parse(event.data);
+                switch (data.type) {
+                    case 'state':
+                        updateState(data.payload);
+                        break;
+                    case 'ticketIssued':
+                        log(`已發出號碼 #${data.ticket}`);
+                        break;
+                    case 'called': {
+                        const message = data.counter
+                            ? `櫃台「${data.counter}」正在叫號 #${data.ticket}`
+                            : `正在叫號 #${data.ticket}`;
+                        log(message);
+                        if (data.counter) {
+                            currentCounterEl.textContent = data.counter;
+                        }
+                        currentTicketEl.textContent = data.ticket;
+                        break;
+                    }
+                    case 'reset':
+                        log('所有號碼已重新設定。');
+                        currentCounterEl.textContent = '未指定';
+                        currentTicketEl.textContent = '--';
+                        break;
+                    case 'registered':
+                        isAuthorized = data.authorized !== false;
+                        if (typeof data.counter === 'string' && data.counter.trim().length > 0) {
+                            counterName = data.counter.trim();
+                            counterInput.value = counterName;
+                            counterDisplayEl.textContent = counterName;
+                            localStorage.setItem('queue.counterName', counterName);
+                        }
+                        updateAccessStatus();
+                        log('櫃台登記成功。');
+                        break;
+                    case 'counterUpdated':
+                        if (typeof data.counter === 'string' && data.counter.trim().length > 0) {
+                            counterDisplayEl.textContent = data.counter.trim();
+                            log(`櫃台名稱已更新為「${data.counter.trim()}」。`);
+                        } else {
+                            counterDisplayEl.textContent = '未設定';
+                            log('櫃台名稱已清除。');
+                        }
+                        break;
+                    case 'error':
+                        log(`錯誤：${data.message}`);
+                        break;
+                    default:
+                        log(`未處理的訊息：${JSON.stringify(data)}`);
+                }
+            });
+
+            issueBtn.addEventListener('click', () => {
+                send({ action: 'issue_ticket' });
+            });
+
+            callBtn.addEventListener('click', () => {
+                send({ action: 'call_next' });
+            });
+
+            resetBtn.addEventListener('click', () => {
+                if (confirm('確定要重置所有號碼嗎？此動作無法復原。')) {
+                    send({ action: 'reset' });
+                }
+            });
+
+            counterSaveBtn.addEventListener('click', () => {
+                const value = counterInput.value.trim();
+                counterName = value;
+                const pendingMessage = '待通行碼驗證完成後會同步到伺服器。';
+                if (value) {
+                    counterDisplayEl.textContent = value;
+                    localStorage.setItem('queue.counterName', value);
+                    log(`已暫存櫃台名稱「${value}」。`);
+                    if (isAuthorized) {
+                        send({ action: 'update_counter', counter: value });
+                    } else {
+                        log(pendingMessage);
+                    }
+                } else {
+                    counterDisplayEl.textContent = '未設定';
+                    localStorage.removeItem('queue.counterName');
+                    log('櫃台名稱已清除。');
+                    if (isAuthorized) {
+                        send({ action: 'update_counter', counter: '' });
+                    } else {
+                        log(pendingMessage);
+                    }
+                }
+            });
+
+            tokenApplyBtn.addEventListener('click', () => {
+                accessToken = tokenInput.value.trim();
+                if (accessToken) {
+                    localStorage.setItem('queue.callerToken', accessToken);
+                    log('已保存通行碼並送出驗證。');
+                } else {
+                    localStorage.removeItem('queue.callerToken');
+                    log('已清除保存的通行碼。');
+                }
+                registerCaller();
+            });
+
+            updateAccessStatus();
+        })();
+    </script>
+</body>
+</html>

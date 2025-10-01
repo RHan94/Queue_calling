@@ -1,0 +1,146 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <title>取號機</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        :root {
+            color-scheme: light dark;
+        }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif;
+            background: linear-gradient(135deg, #1a73e8, #4e8df5);
+            color: #fff;
+        }
+        .kiosk {
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 24px;
+            padding: 2.5rem;
+            width: min(420px, 90vw);
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+            backdrop-filter: blur(10px);
+        }
+        h1 {
+            margin: 0 0 1rem 0;
+            font-size: clamp(2rem, 5vw, 2.75rem);
+            letter-spacing: 0.08em;
+        }
+        .now-ticket {
+            margin: 2rem 0;
+            font-size: clamp(3rem, 10vw, 4.25rem);
+            font-weight: 700;
+            letter-spacing: 0.06em;
+        }
+        button {
+            border: none;
+            border-radius: 12px;
+            background: #ffd23c;
+            color: #222;
+            font-size: clamp(1.2rem, 3vw, 1.6rem);
+            font-weight: bold;
+            padding: 1rem 2rem;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            width: 100%;
+        }
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.7;
+            box-shadow: none;
+        }
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.2);
+        }
+        .info {
+            margin-top: 1.5rem;
+            font-size: 1rem;
+            opacity: 0.85;
+        }
+        .status {
+            margin-top: 1rem;
+            font-size: 0.95rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="kiosk">
+        <h1>自助取號</h1>
+        <p>請按下方按鈕取得號碼單，並等待叫號。</p>
+        <div class="now-ticket" id="last-ticket">--</div>
+        <button id="take-ticket">取號</button>
+        <div class="info">
+            <div>下一張號碼：<span id="next-ticket">1</span></div>
+            <div>目前等候：<span id="waiting-count">0</span> 人</div>
+        </div>
+        <div class="status" id="status">連線中...</div>
+    </div>
+
+    <script>
+        (function () {
+            const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+            const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
+            const lastTicketEl = document.getElementById('last-ticket');
+            const nextTicketEl = document.getElementById('next-ticket');
+            const waitingCountEl = document.getElementById('waiting-count');
+            const statusEl = document.getElementById('status');
+            const takeTicketBtn = document.getElementById('take-ticket');
+
+            function send(action) {
+                if (socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify(action));
+                }
+            }
+
+            function updateState(state) {
+                nextTicketEl.textContent = state.nextTicketNumber;
+                waitingCountEl.textContent = state.waitingTickets.length;
+            }
+
+            socket.addEventListener('open', () => {
+                statusEl.textContent = '請按下「取號」取得號碼。';
+                socket.send(JSON.stringify({ action: 'register', role: 'ticket' }));
+                socket.send(JSON.stringify({ action: 'sync' }));
+            });
+
+            socket.addEventListener('close', () => {
+                statusEl.textContent = '連線已中斷，請洽工作人員。';
+                takeTicketBtn.disabled = true;
+            });
+
+            socket.addEventListener('message', (event) => {
+                const data = JSON.parse(event.data);
+                switch (data.type) {
+                    case 'state':
+                        updateState(data.payload);
+                        break;
+                    case 'ticketIssued':
+                        lastTicketEl.textContent = data.ticket;
+                        statusEl.textContent = `您的號碼為 #${data.ticket}，請留意叫號畫面。`;
+                        break;
+                    case 'error':
+                        statusEl.textContent = `無法取號：${data.message}`;
+                        break;
+                    case 'reset':
+                        lastTicketEl.textContent = '--';
+                        statusEl.textContent = '系統已重設，請重新取號。';
+                        break;
+                    default:
+                        break;
+                }
+            });
+
+            takeTicketBtn.addEventListener('click', () => {
+                send({ action: 'issue_ticket' });
+            });
+        })();
+    </script>
+</body>
+</html>
